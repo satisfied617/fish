@@ -1,0 +1,321 @@
+
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+#game-container {
+  width: 100%; height: 580px; position: relative;
+  background: linear-gradient(180deg, #0a3d6b 0%, #0d5a8a 30%, #0e7ab5 60%, #1a9fd4 100%);
+  overflow: hidden; border-radius: 12px; font-family: var(--font-sans);
+}
+#title-bar { position:absolute;top:12px;left:0;right:0;text-align:center;z-index:20;pointer-events:none; }
+#title-bar h1 { font-size:20px;font-weight:500;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,0.5); }
+#title-bar p { font-size:12px;color:rgba(255,255,255,0.75);margin-top:2px; }
+.bubble { position:absolute;border-radius:50%;background:rgba(255,255,255,0.12);border:0.5px solid rgba(255,255,255,0.2);animation:rise linear infinite;pointer-events:none; }
+@keyframes rise { 0%{transform:translateY(0) translateX(0);opacity:0.6;} 100%{transform:translateY(-650px) translateX(20px);opacity:0;} }
+.seaweed { position:absolute;bottom:0;width:16px;background:linear-gradient(180deg,#2ecc71,#27ae60);border-radius:6px 6px 0 0;transform-origin:bottom center;animation:sway 3s ease-in-out infinite; }
+@keyframes sway { 0%,100%{transform:rotate(-8deg);}50%{transform:rotate(8deg);} }
+.sand { position:absolute;bottom:0;left:0;right:0;height:36px;background:linear-gradient(180deg,#c8a96e,#b8945a); }
+.fish-wrapper { position:absolute;pointer-events:none; }
+.fish-img { display:block;border-radius:8px;object-fit:contain;background:rgba(255,255,255,0.08);border:1.5px solid rgba(255,255,255,0.25);filter:drop-shadow(0 2px 6px rgba(0,0,0,0.3)); }
+.fish-label { position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:9px;color:rgba(255,255,255,0.85);text-shadow:0 1px 3px rgba(0,0,0,0.7); }
+.bg-fish { position:absolute;pointer-events:none;opacity:0.5; }
+#upload-zone { position:absolute;bottom:46px;left:50%;transform:translateX(-50%);z-index:30;display:flex;gap:8px;align-items:center; }
+#upload-btn { background:rgba(255,255,255,0.15);border:0.5px solid rgba(255,255,255,0.4);color:#fff;font-size:13px;padding:7px 16px;border-radius:20px;cursor:pointer;transition:background 0.2s; }
+#upload-btn:hover { background:rgba(255,255,255,0.28); }
+#unite-btn { background:rgba(255,180,0,0.25);border:0.5px solid rgba(255,200,50,0.6);color:#ffe08a;font-size:13px;padding:7px 18px;border-radius:20px;cursor:pointer;transition:background 0.2s;font-weight:500; }
+#unite-btn:hover { background:rgba(255,180,0,0.45); }
+#file-input { display:none; }
+#fish-count { position:absolute;top:12px;right:14px;font-size:12px;color:rgba(255,255,255,0.7);z-index:20; }
+#scatter-btn-wrap { position:absolute;z-index:50;display:none; }
+#scatter-btn { background:rgba(100,200,255,0.2);border:0.5px solid rgba(100,200,255,0.5);color:#b3e8ff;font-size:12px;padding:5px 14px;border-radius:14px;cursor:pointer;transition:background 0.2s; }
+#scatter-btn:hover { background:rgba(100,200,255,0.38); }
+#sneeze-effect { position:absolute;top:0;left:0;right:0;bottom:0;background:radial-gradient(circle,rgba(180,255,150,0.18),transparent 70%);pointer-events:none;z-index:60;opacity:0;transition:opacity 0.3s;border-radius:12px; }
+#empty-hint { position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:rgba(255,255,255,0.4);font-size:13px;pointer-events:none;z-index:5; }
+#empty-hint div { font-size:36px;margin-bottom:8px; }
+#snot { position:absolute;font-size:18px;animation:snotDrip 2s ease-in infinite;pointer-events:none;z-index:55; }
+@keyframes snotDrip { 0%{transform:translateY(0);opacity:1;}80%{opacity:1;}100%{transform:translateY(24px);opacity:0;} }
+</style>
+
+<div id="game-container">
+  <div id="sneeze-effect"></div>
+  <div id="title-bar">
+    <h1>🤧 감기걸린 물고기</h1>
+    <p>물고기 사진을 업로드해서 바닷속에서 헤엄치게 해보세요!</p>
+  </div>
+  <div id="fish-count">물고기 0마리</div>
+  <div class="sand"></div>
+  <div id="empty-hint"><div>🐠</div>아직 물고기가 없어요<br>아래 버튼으로 업로드해 보세요!</div>
+  <div id="snot" style="display:none;">💚</div>
+  <div id="scatter-btn-wrap"><button id="scatter-btn" onclick="scatter()">다시 흩어지기</button></div>
+  <div id="upload-zone">
+    <input type="file" id="file-input" accept="image/*" multiple>
+    <button id="upload-btn" onclick="document.getElementById('file-input').click()">📷 물고기 업로드</button>
+    <button id="unite-btn" onclick="unite()">🌊 하나로 모여라!</button>
+  </div>
+</div>
+
+<script>
+const container = document.getElementById('game-container');
+const fishCountEl = document.getElementById('fish-count');
+const emptyHint = document.getElementById('empty-hint');
+const sneezeEffect = document.getElementById('sneeze-effect');
+const scatterWrap = document.getElementById('scatter-btn-wrap');
+const snotEl = document.getElementById('snot');
+
+// 인원수에 따라 물고기 크기 동적 계산
+function calcFishSize(n) {
+  if (n <= 5)  return 72;
+  if (n <= 10) return 60;
+  if (n <= 15) return 50;
+  if (n <= 20) return 42;
+  if (n <= 25) return 36;
+  return 30;
+}
+
+let fishes = [];
+let uniting = false;
+let united = false;
+let bigGroup = null;
+let bgFishes = [];
+
+function computeSlots(n, S) {
+  const cols = Math.ceil(Math.sqrt(n * 1.8));
+  const rows = Math.ceil(n / cols);
+  const rx = (cols * S) / 2;
+  const ry = (rows * S) / 2;
+  const candidates = [];
+  for (let r = -rows; r <= rows; r++) {
+    for (let c = -cols; c <= cols; c++) {
+      const x = c * S, y = r * S * 0.85;
+      if ((x*x)/(rx*rx) + (y*y)/(ry*ry) <= 1.05) candidates.push({x, y});
+    }
+  }
+  candidates.sort((a,b) => (a.x*a.x+a.y*a.y)-(b.x*b.x+b.y*b.y));
+  return candidates.slice(0, n);
+}
+
+const BG_EMOJIS = ['🐠','🐡','🐟','🦈','🐙','🦑','🦐','🐚'];
+function makeBgFishes() {
+  const cw = container.offsetWidth||680, ch = container.offsetHeight||580;
+  for (let i = 0; i < 14; i++) {
+    const el = document.createElement('div');
+    el.className = 'bg-fish';
+    el.style.fontSize = (22 + Math.random()*14) + 'px';
+    el.textContent = BG_EMOJIS[i % BG_EMOJIS.length];
+    el.style.zIndex = '3';
+    container.appendChild(el);
+    const bf = {
+      el, x: Math.random()*(cw-40), y: 60+Math.random()*(ch-160),
+      vx: (Math.random()>0.5?1:-1)*(0.3+Math.random()*0.5),
+      vy: (Math.random()-0.5)*0.25, wobble: Math.random()*Math.PI*2, facing:1
+    };
+    bgFishes.push(bf);
+    animateBgFish(bf);
+  }
+}
+
+function animateBgFish(bf) {
+  const cw=container.offsetWidth||680, ch=container.offsetHeight||580;
+  function step() {
+    bf.wobble+=0.03; bf.x+=bf.vx; bf.y+=bf.vy+Math.sin(bf.wobble)*0.2;
+    if(bf.x<0){bf.x=0;bf.vx=Math.abs(bf.vx);}
+    if(bf.x>cw-40){bf.x=cw-40;bf.vx=-Math.abs(bf.vx);}
+    if(bf.y<58){bf.y=58;bf.vy=Math.abs(bf.vy);}
+    if(bf.y>ch-80){bf.y=ch-80;bf.vy=-Math.abs(bf.vy);}
+    if(bf.vx>0&&bf.facing<0){bf.el.style.transform='scaleX(1)';bf.facing=1;}
+    if(bf.vx<0&&bf.facing>0){bf.el.style.transform='scaleX(-1)';bf.facing=-1;}
+    bf.el.style.left=bf.x+'px'; bf.el.style.top=bf.y+'px';
+    bf._raf=requestAnimationFrame(step);
+  }
+  bf._raf=requestAnimationFrame(step);
+}
+
+function makeBubbles() {
+  for(let i=0;i<12;i++){
+    const b=document.createElement('div'); b.className='bubble';
+    const size=4+Math.random()*10;
+    b.style.cssText=`width:${size}px;height:${size}px;left:${Math.random()*95}%;bottom:${Math.random()*60}%;animation-duration:${5+Math.random()*8}s;animation-delay:${Math.random()*6}s`;
+    container.appendChild(b);
+  }
+}
+function makeSeaweed() {
+  [5,12,20,75,82,90,96].forEach(p=>{
+    const s=document.createElement('div'); s.className='seaweed';
+    const h=30+Math.random()*40;
+    s.style.cssText=`left:${p}%;height:${h}px;animation-delay:${Math.random()*2}s;opacity:${0.6+Math.random()*0.4}`;
+    container.appendChild(s);
+  });
+}
+makeBubbles(); makeSeaweed();
+setTimeout(makeBgFishes, 100);
+
+document.getElementById('file-input').addEventListener('change', function(e){
+  Array.from(e.target.files).forEach(f=>addFish(f));
+  this.value='';
+});
+
+// 모든 물고기 크기 일괄 업데이트
+function resizeAllFish() {
+  const sz = calcFishSize(fishes.length);
+  fishes.forEach(f => {
+    f.size = sz;
+    f.el.style.width = sz+'px'; f.el.style.height = sz+'px';
+    f.img.style.width = sz+'px'; f.img.style.height = sz+'px';
+    if (f.lbl) f.lbl.style.bottom = '-15px';
+  });
+}
+
+function addFish(file) {
+  if(united) scatter();
+  const url=URL.createObjectURL(file);
+  const name=file.name.replace(/\.[^.]+$/,'').slice(0,8);
+
+  const sz = calcFishSize(fishes.length + 1);
+
+  const wrapper=document.createElement('div');
+  wrapper.className='fish-wrapper';
+  wrapper.style.cssText=`width:${sz}px;height:${sz}px;position:absolute;z-index:10;`;
+  const img=document.createElement('img');
+  img.className='fish-img'; img.src=url;
+  img.style.cssText=`width:${sz}px;height:${sz}px;`; img.draggable=false;
+  const lbl=document.createElement('div'); lbl.className='fish-label';
+  lbl.style.bottom='-15px';
+  lbl.textContent=name;
+  wrapper.appendChild(img); wrapper.appendChild(lbl);
+  container.appendChild(wrapper);
+  emptyHint.style.display='none';
+
+  const cw=container.offsetWidth||680, ch=container.offsetHeight||580;
+  const fish={
+    el:wrapper, img, lbl, url, name, size:sz,
+    x:40+Math.random()*(cw-sz-80),
+    y:60+Math.random()*(ch-sz-120),
+    vx:(Math.random()>0.5?1:-1)*(0.4+Math.random()*0.7),
+    vy:(Math.random()-0.5)*0.4,
+    wobble:Math.random()*Math.PI*2, facing:1,
+    slotX:0, slotY:0,
+  };
+  fishes.push(fish);
+
+  // 기존 물고기들도 크기 재조정
+  resizeAllFish();
+  updateCount();
+  animateFish(fish);
+}
+
+function animateFish(fish) {
+  const cw=container.offsetWidth||680, ch=container.offsetHeight||580;
+  function step(){
+    if(uniting||united) return;
+    fish.wobble+=0.035;
+    const sz=fish.size;
+    fish.x+=fish.vx; fish.y+=fish.vy+Math.sin(fish.wobble)*0.28;
+    if(fish.x<6){fish.x=6;fish.vx=Math.abs(fish.vx);}
+    if(fish.x>cw-sz-6){fish.x=cw-sz-6;fish.vx=-Math.abs(fish.vx);}
+    if(fish.y<56){fish.y=56;fish.vy=Math.abs(fish.vy);}
+    if(fish.y>ch-sz-50){fish.y=ch-sz-50;fish.vy=-Math.abs(fish.vy);}
+    if(fish.vx>0&&fish.facing<0){fish.img.style.transform='scaleX(1)';fish.facing=1;}
+    if(fish.vx<0&&fish.facing>0){fish.img.style.transform='scaleX(-1)';fish.facing=-1;}
+    fish.el.style.left=fish.x+'px'; fish.el.style.top=fish.y+'px';
+    fish._raf=requestAnimationFrame(step);
+  }
+  fish._raf=requestAnimationFrame(step);
+}
+
+function updateCount(){ fishCountEl.textContent=`물고기 ${fishes.length}마리`; }
+
+function unite(){
+  if(fishes.length===0){alert('먼저 물고기를 업로드해 주세요! 🐠');return;}
+  if(united||uniting) return;
+  uniting=true;
+  fishes.forEach(f=>cancelAnimationFrame(f._raf));
+
+  const sz = fishes[0].size;
+  const S = sz + 2; // 슬롯 간격 = 물고기 크기 + 약간만 겹침
+  const cw=container.offsetWidth||680, ch=container.offsetHeight||580;
+  const slots=computeSlots(fishes.length, S);
+  fishes.forEach((fish,i)=>{
+    fish.slotX = slots[i] ? slots[i].x : 0;
+    fish.slotY = slots[i] ? slots[i].y : 0;
+  });
+
+  const cx=cw/2, cy=ch/2;
+  let done=0;
+  fishes.forEach((fish,i)=>{
+    const tx=cx+fish.slotX-sz/2;
+    const ty=cy+fish.slotY-sz/2;
+    const sx=fish.x, sy=fish.y;
+    let progress=0;
+    function moveStep(){
+      progress+=0.018;
+      if(progress>=1){progress=1;done++;}
+      const t=progress<0.5?2*progress*progress:-1+(4-2*progress)*progress;
+      fish.x=sx+(tx-sx)*t; fish.y=sy+(ty-sy)*t;
+      fish.el.style.left=fish.x+'px'; fish.el.style.top=fish.y+'px';
+      if(progress<1) requestAnimationFrame(moveStep);
+      else if(done===fishes.length) startSwimTogether(cx, cy, sz, S);
+    }
+    setTimeout(()=>requestAnimationFrame(moveStep), i*20);
+  });
+}
+
+function startSwimTogether(cx, cy, sz, S){
+  uniting=false; united=true;
+  bigGroup={ x:cx, y:cy, vx:0.8, vy:0.3, wobble:0, facing:1 };
+
+  const slots=computeSlots(fishes.length, S);
+  const maxR=slots.reduce((m,s)=>Math.max(m,Math.abs(s.x)+sz/2,Math.abs(s.y)+sz/2),sz/2);
+  const cw=container.offsetWidth||680, ch=container.offsetHeight||580;
+  scatterWrap.style.display='block';
+
+  sneezeEffect.style.opacity='1';
+  setTimeout(()=>{
+    sneezeEffect.style.opacity='0';
+    snotEl.style.left=(cx+10)+'px'; snotEl.style.top=(cy-20)+'px';
+    snotEl.style.display='block';
+    setTimeout(()=>{snotEl.style.display='none';},2200);
+  },400);
+
+  function step(){
+    if(!united) return;
+    bigGroup.wobble+=0.028;
+    bigGroup.x+=bigGroup.vx;
+    bigGroup.y+=bigGroup.vy+Math.sin(bigGroup.wobble)*0.4;
+    if(bigGroup.x<maxR+8){bigGroup.x=maxR+8;bigGroup.vx=Math.abs(bigGroup.vx);}
+    if(bigGroup.x>cw-maxR-8){bigGroup.x=cw-maxR-8;bigGroup.vx=-Math.abs(bigGroup.vx);}
+    if(bigGroup.y<maxR+56){bigGroup.y=maxR+56;bigGroup.vy=Math.abs(bigGroup.vy);}
+    if(bigGroup.y>ch-maxR-50){bigGroup.y=ch-maxR-50;bigGroup.vy=-Math.abs(bigGroup.vy);}
+    if(bigGroup.vx>0&&bigGroup.facing<0) bigGroup.facing=1;
+    if(bigGroup.vx<0&&bigGroup.facing>0) bigGroup.facing=-1;
+    const flipped=bigGroup.facing<0;
+
+    fishes.forEach(fish=>{
+      const ox=flipped?-fish.slotX:fish.slotX;
+      const personalWobble=Math.sin(bigGroup.wobble*1.3+fish.slotX*0.05)*1.8;
+      fish.el.style.left=(bigGroup.x+ox-sz/2)+'px';
+      fish.el.style.top=(bigGroup.y+fish.slotY-sz/2+personalWobble)+'px';
+      fish.img.style.transform=flipped?'scaleX(-1)':'scaleX(1)';
+    });
+
+    scatterWrap.style.left=(bigGroup.x-60)+'px';
+    scatterWrap.style.top=(bigGroup.y+maxR+6)+'px';
+    bigGroup._raf=requestAnimationFrame(step);
+  }
+  bigGroup._raf=requestAnimationFrame(step);
+}
+
+function scatter(){
+  if(bigGroup) cancelAnimationFrame(bigGroup._raf);
+  bigGroup=null; united=false; uniting=false;
+  scatterWrap.style.display='none';
+  const cw=container.offsetWidth||680, ch=container.offsetHeight||580;
+  fishes.forEach(f=>{
+    const sz=f.size;
+    f.x=40+Math.random()*(cw-sz-80);
+    f.y=60+Math.random()*(ch-sz-120);
+    f.vx=(Math.random()>0.5?1:-1)*(0.4+Math.random()*0.7);
+    f.vy=(Math.random()-0.5)*0.4;
+    f.el.style.left=f.x+'px'; f.el.style.top=f.y+'px';
+    animateFish(f);
+  });
+}
+</script>
